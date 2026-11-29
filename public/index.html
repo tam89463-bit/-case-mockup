@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>مصمم بوطيط الهواتف</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { background: #0a0a0a; color: #eee; font-family: -apple-system, sans-serif; min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 16px; }
+  header { text-align: center; margin-bottom: 20px; }
+  h1 { font-size: 22px; margin-bottom: 4px; }
+  .subtitle { color: #888; font-size: 13px; }
+  .container { width: 100%; max-width: 480px; }
+  .card { background: #161616; border: 1px solid #2a2a2a; border-radius: 16px; padding: 20px; margin-bottom: 16px; }
+  label { display: block; font-size: 13px; color: #aaa; margin-bottom: 8px; }
+  select, input[type="file"], input[type="text"], input[type="tel"], textarea { width: 100%; background: #0a0a0a; color: #eee; border: 1px solid #333; border-radius: 10px; padding: 12px; font-size: 14px; margin-bottom: 16px; font-family: inherit; outline: none; }
+  input:focus, textarea:focus, select:focus { border-color: #e63946; }
+  input[type="file"] { padding: 10px; }
+  input[type="file"]::file-selector-button { background: #e63946; color: white; border: none; padding: 8px 14px; border-radius: 6px; font-weight: 600; cursor: pointer; margin-left: 8px; font-family: inherit; }
+  .preview-wrap { display: flex; justify-content: center; padding: 20px 0; }
+  #phoneCanvas { max-width: 100%; height: auto; border-radius: 20px; box-shadow: 0 10px 40px rgba(0,0,0,0.6), 0 0 0 4px #333; }
+  .actions { display: flex; gap: 10px; }
+  button { flex: 1; background: #e63946; color: white; border: none; padding: 14px; border-radius: 10px; font-weight: 700; font-size: 15px; cursor: pointer; font-family: inherit; }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+  .secondary { background: #2a2a2a; }
+  .success-btn { background: #22c55e; }
+  .hint { text-align: center; color: #666; font-size: 12px; margin-top: 12px; line-height: 1.6; }
+  .empty { text-align: center; padding: 60px 20px; color: #555; }
+  .empty-icon { font-size: 48px; margin-bottom: 12px; }
+  .loading { display: none; text-align: center; padding: 20px; color: #fbbf24; }
+  .loading.show { display: block; }
+  .success-msg { display: none; background: #052e16; color: #4ade80; padding: 20px; border-radius: 12px; text-align: center; margin-bottom: 16px; }
+  .success-msg.show { display: block; }
+  .success-msg h3 { margin-bottom: 8px; }
+  .form-section { display: none; }
+  .form-section.show { display: block; }
+</style>
+</head>
+<body>
+<header>
+  <h1>📱 مصمم بوطيط الهواتف</h1>
+  <p class="subtitle">ارفع صورتك، اختر الهاتف، واطلب الآن</p>
+</header>
+
+<div class="container">
+  <div class="card">
+    <label>🖼️ ارفع صورتك</label>
+    <input type="file" id="artworkInput" accept="image/*">
+    <label>📱 اختر الهاتف</label>
+    <select id="phoneSelect">
+      <option value="">-- اختر الموديل --</option>
+    </select>
+  </div>
+
+  <div class="card">
+    <div class="preview-wrap" id="previewWrap">
+      <div class="empty" id="emptyState">
+        <div class="empty-icon">👀</div>
+        <p>ارفع صورة واختر الهاتف لمعاينة النتيجة</p>
+      </div>
+      <canvas id="phoneCanvas" style="display:none;"></canvas>
+    </div>
+    <div class="loading" id="loading">⏳ جاري المعالجة...</div>
+    <div class="actions" style="margin-top:12px;">
+      <button class="secondary" id="resetBtn" disabled>↺ إعادة</button>
+      <button id="downloadBtn" disabled>⬇️ تحميل</button>
+    </div>
+    <p class="hint">الصورة تظهر بدقة عالية جاهزة للطباعة.</p>
+  </div>
+
+  <div class="card form-section" id="orderSection">
+    <h3 style="margin-bottom:16px; color:#4ade80;">✅ أعجبك التصميم؟ اطلبه الآن</h3>
+    <label>👤 الاسم الكامل</label>
+    <input type="text" id="customerName" placeholder="مثال: أحمد بن علي">
+    <label>📞 رقم الهاتف</label>
+    <input type="tel" id="customerPhone" placeholder="05XXXXXXXX" maxlength="10">
+    <label>📝 ملاحظات (اختياري)</label>
+    <textarea id="customerNotes" rows="2" placeholder="مثال: أريد اللون الأسود، تسليم سريع..."></textarea>
+    <button class="success-btn" id="orderBtn" onclick="submitOrder()">📦 إرسال الطلب</button>
+    <p class="hint" style="margin-top:12px;">سنتصل بك في أقرب وقت لتأكيد الطلب.</p>
+  </div>
+
+  <div class="success-msg" id="successMsg">
+    <h3>🎉 تم استلام طلبك!</h3>
+    <p>سنتصل بك قريباً على رقمك لتأكيد الطلب والدفع.</p>
+    <p style="margin-top:8px; font-size:13px; color:#888;" id="orderIdText"></p>
+  </div>
+</div>
+
+<script>
+let phonesData = {};
+let currentArtwork = null;
+let currentPhone = null;
+
+const canvas = document.getElementById('phoneCanvas');
+const ctx = canvas.getContext('2d');
+const emptyState = document.getElementById('emptyState');
+const loading = document.getElementById('loading');
+const downloadBtn = document.getElementById('downloadBtn');
+const resetBtn = document.getElementById('resetBtn');
+const phoneSelect = document.getElementById('phoneSelect');
+const artworkInput = document.getElementById('artworkInput');
+const orderSection = document.getElementById('orderSection');
+const successMsg = document.getElementById('successMsg');
+
+fetch('/api/phones')
+  .then(r => r.json())
+  .then(data => {
+    phonesData = data;
+    Object.entries(data).forEach(([id, p]) => {
+      const opt = document.createElement('option');
+      opt.value = id;
+      opt.textContent = p.name;
+      phoneSelect.appendChild(opt);
+    });
+  });
+
+artworkInput.addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  loading.classList.add('show');
+  const form = new FormData();
+  form.append('artwork', file);
+  try {
+    const res = await fetch('/api/upload', { method: 'POST', body: form });
+    const data = await res.json();
+    if (data.ok) {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        currentArtwork = img;
+        loading.classList.remove('show');
+        render();
+      };
+      img.src = data.url;
+    }
+  } catch (err) {
+    loading.classList.remove('show');
+    alert('خطأ في الرفع');
+  }
+});
+
+phoneSelect.addEventListener('change', () => {
+  currentPhone = phonesData[phoneSelect.value] || null;
+  render();
+});
+
+function render() {
+  if (!currentArtwork || !currentPhone) {
+    emptyState.style.display = 'block';
+    canvas.style.display = 'none';
+    downloadBtn.disabled = true;
+    resetBtn.disabled = true;
+    orderSection.classList.remove('show');
+    return;
+  }
+
+  emptyState.style.display = 'none';
+  canvas.style.display = 'block';
+  downloadBtn.disabled = false;
+  resetBtn.disabled = false;
+  orderSection.classList.add('show');
+
+  const baseWidth = 800;
+  const ratio = currentPhone.width / currentPhone.height;
+  const cw = baseWidth;
+  const ch = Math.round(baseWidth / ratio);
+  canvas.width = cw;
+  canvas.height = ch;
+
+  const bgGrad = ctx.createLinearGradient(0, 0, cw, ch);
+  bgGrad.addColorStop(0, '#1a1a1a');
+  bgGrad.addColorStop(1, '#0a0a0a');
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(0, 0, cw, ch);
+
+  const safe = currentPhone.safeZone;
+  const sx = safe.x * cw;
+  const sy = safe.y * ch;
+  const sw = safe.w * cw;
+  const sh = safe.h * ch;
+
+  const artRatio = currentArtwork.width / currentArtwork.height;
+  const zoneRatio = sw / sh;
+  let drawW, drawH, offsetX, offsetY;
+
+  if (artRatio > zoneRatio) {
+    drawH = sh;
+    drawW = sh * artRatio;
+    offsetX = sx + (sw - drawW) / 2;
+    offsetY = sy;
+  } else {
+    drawW = sw;
+    drawH = sw / artRatio;
+    offsetX = sx;
+    offsetY = sy + (sh - drawH) / 2;
+  }
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(sx, sy, sw, sh);
+  ctx.clip();
+  ctx.drawImage(currentArtwork, offsetX, offsetY, drawW, drawH);
+  ctx.restore();
+
+  const cam = currentPhone.cameraCutout;
+  const cx = cam.x * cw;
+  const cy = cam.y * ch;
+  const cww = cam.w * cw;
+  const chh = cam.h * ch;
+
+  const radius = 24;
+  ctx.fillStyle = '#0a0a0a';
+  ctx.beginPath();
+  ctx.moveTo(cx + radius, cy);
+  ctx.lineTo(cx + cww - radius, cy);
+  ctx.quadraticCurveTo(cx + cww, cy, cx + cww, cy + radius);
+  ctx.lineTo(cx + cww, cy + chh - radius);
+  ctx.quadraticCurveTo(cx + cww, cy + chh, cx + cww - radius, cy + chh);
+  ctx.lineTo(cx + radius, cy + chh);
+  ctx.quadraticCurveTo(cx, cy + chh, cx, cy + chh - radius);
+  ctx.lineTo(cx, cy + radius);
+  ctx.quadraticCurveTo(cx, cy, cx + radius, cy);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.strokeStyle = 'rgba(255,255,255,0.1)';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(2, 2, cw - 4, ch - 4);
+}
+
+resetBtn.addEventListener('click', () => {
+  artworkInput.value = '';
+  phoneSelect.value = '';
+  currentArtwork = null;
+  currentPhone = null;
+  render();
+});
+
+downloadBtn.addEventListener('click', () => {
+  const link = document.createElement('a');
+  link.download = `mockup-${phoneSelect.value}-${Date.now()}.png`;
+  link.href = canvas.toDataURL('image/png');
+  link.click();
+});
+
+async function submitOrder() {
+  const name = document.getElementById('customerName').value.trim();
+  const phone = document.getElementById('customerPhone').value.trim();
+  const notes = document.getElementById('customerNotes').value.trim();
+
+  if (!name || name.length < 3) {
+    alert('⚠️ أدخل اسمك الكامل');
+    return;
+  }
+  if (!/^0[567]\d{8}$/.test(phone.replace(/\s+/g, ''))) {
+    alert('⚠️ رقم الهاتف غير صحيح (مثال: 0550123456)');
+    return;
+  }
+
+  const btn = document.getElementById('orderBtn');
+  btn.disabled = true;
+  btn.innerText = '⏳ جاري الإرسال...';
+
+  const previewData = canvas.toDataURL('image/png');
+  
+  try {
+    const res = await fetch('/api/order', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        phone_id: phoneSelect.value,
+        phone_name: currentPhone.name,
+        customer_name: name,
+        customer_phone: phone,
+        notes: notes,
+        preview_data: previewData
+      })
+    });
+    const data = await res.json();
+    if (data.ok) {
+      orderSection.classList.remove('show');
+      successMsg.classList.add('show');
+      document.getElementById('orderIdText').innerText = `رقم الطلب: ${data.order_id}`;
+    } else {
+      alert('❌ ' + (data.error || 'حدث خطأ'));
+      btn.disabled = false;
+      btn.innerText = '📦 إرسال الطلب';
+    }
+  } catch (e) {
+    alert('❌ خطأ في الاتصال');
+    btn.disabled = false;
+    btn.innerText = '📦 إرسال الطلب';
+  }
+}
+</script>
+</body>
+</html>
